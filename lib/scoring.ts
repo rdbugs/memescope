@@ -1,91 +1,61 @@
-export interface MemeScoreInput {
-  liquidityUsd: number;
-  volumeGrowth24hPct: number;
-  holderGrowth24hPct: number;
-  socialMentions24h: number;
-  pairAgeHours: number;
-}
+import { DexPair } from '@/types/dexscreener';
 
-export interface MemeScoreBreakdown {
-  liquidity: number;
-  volumeGrowth: number;
-  holderGrowth: number;
-  socialMentions: number;
-  pairAge: number;
-}
+export function calculateMemeScore(pair: DexPair): {
+  score: number;
+  confidence: 'Low' | 'Medium' | 'High';
+  explanation: string;
+} {
+  const liquidity = pair.liquidity?.usd ?? 0;
+  const volume = pair.volume?.h24 ?? 0;
+  const marketCap = pair.marketCap ?? pair.fdv ?? 0;
+  const ageHours = pair.pairCreatedAt ? (Date.now() - pair.pairCreatedAt) / 3_600_000 : 999;
+  const volatility = Math.min(100, Math.abs(volume - liquidity) / Math.max(liquidity, 1));
+  const txActivity = Math.min(1, volume / Math.max(marketCap * 0.4, 1));
 
-export type MemeRiskLevel = 'Low' | 'Medium' | 'High';
+  const liquidityN = Math.min(1, liquidity / 250_000);
+  const volumeN = Math.min(1, volume / 500_000);
+  const mcN = marketCap ? Math.min(1, marketCap / 5_000_000) : 0;
+  const ageN = ageHours < 1 ? 0.2 : ageHours <= 72 ? 1 : Math.max(0.2, 1 - ageHours / 240);
+  const volatilityN = 1 - Math.min(1, volatility);
 
-export interface MemeScoreResult {
-  totalScore: number;
-  breakdown: MemeScoreBreakdown;
-  riskLevel: MemeRiskLevel;
-}
+  const socialPlaceholder = 0.62;
+  const holderPlaceholder = 0.58;
 
-const WEIGHTS = {
-  liquidity: 25,
-  volumeGrowth: 20,
-  holderGrowth: 20,
-  socialMentions: 20,
-  pairAge: 15
-} as const;
-
-function clamp(value: number, min = 0, max = 1): number {
-  return Math.max(min, Math.min(max, value));
-}
-
-function normalizeLinear(value: number, min: number, max: number): number {
-  if (max <= min) return 0;
-  return clamp((value - min) / (max - min));
-}
-
-/**
- * Age favors pairs between 6h and 72h:
- * - very new pairs (< 1h) are risky
- * - aging pairs (> 7d) often have declining meme momentum
- */
-function normalizePairAge(ageHours: number): number {
-  if (ageHours <= 0) return 0;
-  if (ageHours < 1) return normalizeLinear(ageHours, 0, 1) * 0.35;
-  if (ageHours <= 72) return 0.35 + normalizeLinear(ageHours, 1, 72) * 0.65;
-  if (ageHours <= 168) return 1 - normalizeLinear(ageHours, 72, 168) * 0.5;
-  return 0.5 * (1 - normalizeLinear(ageHours, 168, 336));
-}
-
-function toPoints(normalized: number, weight: number): number {
-  return Number((clamp(normalized) * weight).toFixed(2));
-}
-
-export function calculateMemePotentialScore(input: MemeScoreInput): MemeScoreResult {
-  const liquidityScore = toPoints(normalizeLinear(input.liquidityUsd, 5_000, 500_000), WEIGHTS.liquidity);
-  const volumeGrowthScore = toPoints(
-    normalizeLinear(input.volumeGrowth24hPct, -20, 200),
-    WEIGHTS.volumeGrowth
-  );
-  const holderGrowthScore = toPoints(normalizeLinear(input.holderGrowth24hPct, 0, 50), WEIGHTS.holderGrowth);
-  const socialMentionsScore = toPoints(normalizeLinear(input.socialMentions24h, 20, 10_000), WEIGHTS.socialMentions);
-  const pairAgeScore = toPoints(normalizePairAge(input.pairAgeHours), WEIGHTS.pairAge);
-
-  const totalScore = Number(
-    (liquidityScore + volumeGrowthScore + holderGrowthScore + socialMentionsScore + pairAgeScore).toFixed(2)
+  const score = Math.round(
+    (liquidityN * 0.2 +
+      volumeN * 0.2 +
+      mcN * 0.12 +
+      ageN * 0.14 +
+      holderPlaceholder * 0.12 +
+      socialPlaceholder * 0.12 +
+      volatilityN * 0.05 +
+      txActivity * 0.05) *
+      100
   );
 
-  let riskLevel: MemeRiskLevel = 'High';
-  if (totalScore >= 70) {
-    riskLevel = 'Low';
-  } else if (totalScore >= 45) {
-    riskLevel = 'Medium';
-  }
-
+  const confidence = score >= 75 ? 'High' : score >= 50 ? 'Medium' : 'Low';
   return {
-    totalScore,
-    breakdown: {
-      liquidity: liquidityScore,
-      volumeGrowth: volumeGrowthScore,
-      holderGrowth: holderGrowthScore,
-      socialMentions: socialMentionsScore,
-      pairAge: pairAgeScore
-    },
-    riskLevel
+    score,
+    confidence,
+    explanation: `Liquidity ${liquidity.toFixed(0)}, 24h vol ${volume.toFixed(0)}, age ${ageHours.toFixed(1)}h, tx activity ${(txActivity * 100).toFixed(0)}%.`
   };
+}
+
+export function calculateRugRisk(pair: DexPair): 'Low' | 'Medium' | 'High' {
+  const liquidity = pair.liquidity?.usd ?? 0;
+  const volume = pair.volume?.h24 ?? 0;
+  const marketCap = pair.marketCap ?? pair.fdv ?? 0;
+  const ageHours = pair.pairCreatedAt ? (Date.now() - pair.pairCreatedAt) / 3_600_000 : 999;
+  const liqRatio = liquidity / Math.max(marketCap, 1);
+
+  let risk = 0;
+  if (liquidity < 1_000) risk += 3;
+  if (ageHours < 2) risk += 2;
+  if (volume > liquidity * 12) risk += 2;
+  if (liqRatio < 0.03) risk += 2;
+  if (marketCap > 50_000_000 && liquidity < 50_000) risk += 2;
+
+  if (risk >= 7) return 'High';
+  if (risk >= 4) return 'Medium';
+  return 'Low';
 }

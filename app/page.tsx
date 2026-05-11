@@ -1,24 +1,19 @@
-import { Suspense } from 'react';
 import { getLatestMemePairs } from '@/lib/dexscreener';
-import { PairsTable } from '@/app/components/pairs-table';
-import { TableSkeleton } from '@/app/components/table-skeleton';
+import { buildDashboardPairs } from '@/lib/dashboard';
+import { LayoutShell } from '@/app/components/dashboard/layout-shell';
+import { StatsCards } from '@/app/components/dashboard/stats-cards';
+import { PairsBoard } from '@/app/components/dashboard/pairs-board';
+import { InsightPanels } from '@/app/components/dashboard/insight-panels';
 
-async function DashboardContent() {
-  const pairs = await getLatestMemePairs();
+export default async function HomePage() {
+  const rawPairs = await getLatestMemePairs();
+  const pairs = buildDashboardPairs(rawPairs);
 
-  return <PairsTable pairs={pairs} />;
-}
-
-export default function HomePage() {
   return (
-    <main className="mx-auto min-h-screen max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold tracking-tight text-slate-100">MemeScope</h1>
-        <p className="mt-2 text-slate-400">Track newly launched meme coin pairs from Dexscreener.</p>
-      </div>
-      <Suspense fallback={<TableSkeleton />}>
-        <DashboardContent />
-      </Suspense>
-    </main>
+    <LayoutShell>
+      <StatsCards />
+      <PairsBoard pairs={pairs} />
+      <InsightPanels />
+    </LayoutShell>
   );
 }
