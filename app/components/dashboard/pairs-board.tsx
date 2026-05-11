@@ -16,7 +16,7 @@ export function PairsBoard({ pairs }: { pairs: EnrichedPair[] }) {
           </thead>
           <tbody>
             {pairs.map((p) => (
-              <tr key={p.pairAddress} className="border-t border-white/10">
+              <tr key={`${p.chainId}:${p.pairAddress}`} className="border-t border-white/10">
                 <td className="py-3 pr-2">
                   <div className="max-w-[280px] truncate font-medium" title={p.baseToken.name}>{p.baseToken.name}</div>
                   <div className="text-xs text-slate-400 truncate">{p.baseToken.symbol}</div>
@@ -33,7 +33,7 @@ export function PairsBoard({ pairs }: { pairs: EnrichedPair[] }) {
 
       <div className="grid gap-3 lg:hidden">
         {pairs.map((p) => (
-          <motion.div key={p.pairAddress} layout className="rounded-lg border border-white/10 bg-slate-950/60 p-3">
+          <motion.div key={`${p.chainId}:${p.pairAddress}`} layout className="rounded-lg border border-white/10 bg-slate-950/60 p-3">
             <div className="flex items-center justify-between"><div className="max-w-[72%] truncate font-semibold" title={p.baseToken.name}>{p.baseToken.name}</div><span className="text-cyan-300">{p.memeScore}</span></div>
             <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-slate-300">
               <span>Liquidity: {formatCurrency(p.liquidity?.usd)}</span><span>Vol: {formatCompact(p.volume?.h24)}</span><span>Age: {formatAge(p.pairCreatedAt)}</span><span>Risk: {p.rugRisk}</span>

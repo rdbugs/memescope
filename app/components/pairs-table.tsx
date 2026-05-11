@@ -86,7 +86,7 @@ export function PairsTable({ pairs }: { pairs: DexPair[] }) {
           </thead>
           <tbody>
             {sortedPairs.map((pair) => (
-              <tr key={pair.pairAddress} className="border-t border-slate-800 hover:bg-slate-800/40">
+              <tr key={`${pair.chainId}:${pair.pairAddress}`} className="border-t border-slate-800 hover:bg-slate-800/40">
                 <td className="px-4 py-3">
                   <a
                     href={pair.url}
